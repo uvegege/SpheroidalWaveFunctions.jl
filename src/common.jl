@@ -1,3 +1,4 @@
+#TODO: Mirar si estan implementados en alguna librería.
 """
     assoc_legendre_Pm(m, N, x)
 
@@ -33,17 +34,17 @@ function assoc_legendre_Pm(m, N, x)
     # Handle |x| = 1 separately
     # -------------------------
     if abs(x) == 1
-        sign = (x == 1 ? +1.0 : -1.0)
-        for n = m:N
+        for n in m:N
             idx = n - m + 1
-            quotient = 1.0
-            if n > m
-                for k = (n - m + 1):(n + m)
-                    quotient *= k
-                end
+            parity = x == 1 || iseven(n + m) ? 1.0 : -1.0
+            if m == 0
+                P[idx] = parity
+                dP[idx] = parity * x * n * (n + 1) / 2
+            elseif m == 1
+                dP[idx] = parity * x * Inf
+            elseif m == 2
+                dP[idx] = -parity * x * (n - 1.0) * n * (n + 1) * (n + 2) / 4
             end
-            P[idx] = sign^(n+m) * quotient 
-            dP[idx] = 0.0
         end
         return P, dP
     end
@@ -269,25 +270,6 @@ Uses the recurrence relation: jᵥ'(z) = jᵥ₋₁(z) - (ν+1)/z jᵥ(z).
 @inline sphericalbesselj_derivative(ν, z) = sphericalbesselj(ν-1, z) - (ν+1)/z * sphericalbesselj(ν, z)
 
 """
-    sphericalbessely_derivative(ν, z)
-
-Compute the derivative of the spherical Neumann function yᵥ(z) with respect to z.
-
-Uses the recurrence relation: yᵥ'(z) = yᵥ₋₁(z) - (ν+1)/z yᵥ(z).
-
-# Arguments
-- `ν::Number`: order
-- `z::Number`: argument
-
-# Returns
-- Derivative dyᵥ/dz
-"""
-@inline sphericalbessely_derivative(ν, z) = sphericalbessely(ν-1, z) - (ν+1)/z * sphericalbessely(ν, z)
-
-
-
-
-"""
     Nmn(m, n, dr)
 
 Compute the normalization constant Nₘₙ(c) for spheroidal wave functions.
@@ -326,5 +308,3 @@ function Nmn(m, n, dr)
     
     return 2*sum
 end
-
-

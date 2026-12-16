@@ -20,17 +20,23 @@ where Pₙᵐ are associated Legendre functions.
 - `dS`: derivative dSₘₙ/dx
 """
 function spheroidal_ang_1(m, n, dr, x)
-    #λ =  find_eigenvalue(m, n, c)
-    #dr = compute_dr2_mix(m, n, c, λ)
+    v = iseven(n-m) ? 0 : 1
+    P, dP = assoc_legendre_Pm(m, m + 2*(length(dr)-1) + v, x)
+    return spheroidal_ang_1(m, n, dr, x, P, dP)
+end
+
+function spheroidal_ang_1(m, n, dr, x, P, dP)
     v = iseven(n-m) ? 0 : 1
     S = 0.0
     dS = 0.0
-    plms = assoc_legendre_Pm(m, m+2*(length(dr)-1)+v, x)
+    if m == 1 && abs(x) == 1
+        return 0.0, -x^(v + 1) * copysign(Inf, Fmn(m, n, dr))
+    end
 
     for k in eachindex(dr)
         coef = dr[k]
-        Plm  = plms[1][2*k-1+v]
-        dPlm = plms[2][2*k-1+v]
+        Plm  = P[2*k-1+v]
+        dPlm = dP[2*k-1+v]
         S += coef * Plm
         dS += coef * dPlm
     end
@@ -68,7 +74,10 @@ function spheroidal_ang_2(m, n, c2k, x)
         k = r-1
         coef = c2k[r]
         S += coef* (1-x^2)^(k)
-        dS += coef * (-2*k*x) * (1-x^2)^(k-1)
+        k > 0 && (dS += coef * (-2*k*x) * (1-x^2)^(k-1))
+    end
+    if m == 0
+        return iseven(n-m) ? (S, dS) : (x*S, S + x*dS)
     end
     if iseven(n-m)
         dfactor = -m*x*(1-x^2)^(m/2-1)

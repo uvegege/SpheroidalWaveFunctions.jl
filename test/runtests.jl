@@ -163,7 +163,7 @@ end
     end
 end
 
-#include("regression_radial2.jl")
+include("selection.jl")
 
 @testset "Angular functions: public API, parity and ODE residual" begin
     xs = (-0.72, -0.35, 0.2, 0.65)
@@ -335,7 +335,7 @@ end
         lam = prolate_cv(m, n, c)
         dr = SWF.compute_dr2_mix(m, n, c, lam)
         r1 = xi -> prolate_radial1(m, n, c, lam, dr, xi)
-        r2 = xi -> prolate_radial2(m, n, c, lam, dr, xi)
+        r2 = xi -> prolate_radial2(m, n, c, lam, xi)
 
         for xi in r1_xis
             @test all(isfinite, r1(xi))
@@ -375,24 +375,23 @@ end
     end
 end
 
-@testset "Oblate radial2 near-origin arctan branch" begin
+@testset "Oblate radial2 near the origin" begin
     for (m, n, c) in ((0, 0, 0.7), (0, 2, 1.3), (0, 10, 10.0), (2, 2, 0.7), (2, 6, 5.0), (4, 8, 10.0))
         lam = oblate_cv(m, n, c)
         dr = SWF.compute_dr2_mix(m, n, im * c, lam)
 
         for xi in (0.001, 0.01, 0.05, 0.1, 0.2)
             R1, dR1 = oblate_radial1(m, n, c, xi)
-            R2, dR2 = oblate_radial2(m, n, c, lam, dr, xi)
+            R2, dR2 = oblate_radial2(m, n, c, lam, xi)
             W = (1 + xi^2) * (R1 * dR2 - dR1 * R2)
 
             @test all(isfinite, (R2, dR2))
             @test isapprox(W, inv(c); rtol=1e-10, atol=1e-12)
             @test tuple_isapprox(oblate_radial2(m, n, c, xi), oblate_radial2(m, n, c, lam, xi); rtol=1e-12, atol=1e-12)
-            @test tuple_isapprox(oblate_radial2(m, n, c, lam, xi), oblate_radial2(m, n, c, lam, dr, xi); rtol=1e-12, atol=1e-12)
         end
 
         for xi in (0.001, 0.01, 0.05, 0.1)
-            residual, d2_error = oblate_radial_ode_relative_residual(x -> oblate_radial2(m, n, c, lam, dr, x), m, lam, c, xi)
+            residual, d2_error = oblate_radial_ode_relative_residual(x -> oblate_radial2(m, n, c, lam, x), m, lam, c, xi)
             @test d2_error < 1e-6
             @test residual < 2e-7
         end
@@ -455,11 +454,11 @@ end
             @test tuple_isapprox(prolate_radial1(m, n, c, xi), prolate_radial1(m, n, c, pro_lam, xi))
             @test tuple_isapprox(prolate_radial1(m, n, c, pro_lam, xi), prolate_radial1(m, n, c, pro_lam, pro_dr, xi))
             @test tuple_isapprox(prolate_radial2(m, n, c, xi), prolate_radial2(m, n, c, pro_lam, xi))
-            @test tuple_isapprox(prolate_radial2(m, n, c, pro_lam, xi), prolate_radial2(m, n, c, pro_lam, pro_dr, xi))
             @test tuple_isapprox(oblate_radial1(m, n, c, xi), oblate_radial1(m, n, c, obl_lam, xi))
             @test tuple_isapprox(oblate_radial1(m, n, c, obl_lam, xi), oblate_radial1(m, n, c, obl_lam, obl_dr, xi))
             @test tuple_isapprox(oblate_radial2(m, n, c, xi), oblate_radial2(m, n, c, obl_lam, xi))
-            @test tuple_isapprox(oblate_radial2(m, n, c, obl_lam, xi), oblate_radial2(m, n, c, obl_lam, obl_dr, xi))
         end
     end
 end
+
+include("plan.jl")

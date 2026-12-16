@@ -38,6 +38,7 @@ function compute_dr2_mix(m, n, c, λ, max_terms = 60 + div(n - m, 2) + round(Int
     point = div((n-m+2), 2) - (floor(Int, log10(max(abs(c), 1e-5))) + 1)
     #point = div((n-m), 2) - (floor(Int, log10(abs(c))) + 1)
 
+    point = min(point, div(n - m, 2) + 1)
     if point <= 1
         point = 1
     end

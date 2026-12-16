@@ -180,18 +180,16 @@ end
 """
     prolate_radial2(m, n, c, ξ)
     prolate_radial2(m, n, c, λ, ξ)
-    prolate_radial2(m, n, c, λ, dr, ξ)
 
 Compute the prolate radial spheroidal wave function of the second kind and its derivative.
 
-The radial function is irregular at the origin and corresponds to the spherical Neumann function expansion.
+Use scaled exterior data and inward continuation for c > 0 and ξ > 1.
 
 # Arguments
 - `m::Integer`: azimuthal order (m ≥ 0)
 - `n::Integer`: mode number (n ≥ m)
 - `c::Number`: spheroidal parameter
 - `λ::Number`: characteristic value (optional, computed if not provided)
-- `dr::Vector`: expansion coefficients (optional, computed if not provided)
 - `ξ::Number`: radial argument (ξ ≥ 1)
 
 # Returns
@@ -204,19 +202,14 @@ R, dR = prolate_radial2(1, 2, 0.5, 1.5)
 ```
 """
 function prolate_radial2(m, n, c, ξ)
-    λ =  find_eigenvalue(m, n, c)
-    dr = compute_dr2_mix(m, n, c, λ)
-    return spheroidal_rad_2(m, n, c, λ, dr, ξ)
+    λ = find_eigenvalue(m, n, c)
+    return radial2_selected(m, n, c, 1, λ, ξ)
 end
 
 function prolate_radial2(m, n, c, λ, ξ)
-    dr = compute_dr2_mix(m, n, c, λ)
-    return spheroidal_rad_2(m, n, c, λ, dr, ξ)
+    return radial2_selected(m, n, c, 1, λ, ξ)
 end
 
-function prolate_radial2(m, n, c, λ, dr, ξ)
-    return spheroidal_rad_2(m, n, c, λ, dr, ξ)
-end
 
 
 
@@ -264,18 +257,16 @@ end
 """
     oblate_radial2(m, n, c, ξ)
     oblate_radial2(m, n, c, λ, ξ)
-    oblate_radial2(m, n, c, λ, dr, ξ)
 
 Compute the oblate radial spheroidal wave function of the second kind and its derivative.
 
-The radial function is irregular at the origin and corresponds to the modified spherical Neumann function expansion.
+Use scaled exterior data and inward continuation for c > 0 and ξ ≥ 0.
 
 # Arguments
 - `m::Integer`: azimuthal order (m ≥ 0)
 - `n::Integer`: mode number (n ≥ m)
 - `c::Number`: spheroidal parameter
 - `λ::Number`: characteristic value (optional, computed if not provided)
-- `dr::Vector`: expansion coefficients (optional, computed if not provided)
 - `ξ::Number`: radial argument (ξ ≥ 0)
 
 # Returns
@@ -288,19 +279,14 @@ R, dR = oblate_radial2(1, 2, 0.5, 1.5)
 ```
 """
 function oblate_radial2(m, n, c, ξ)
-    λ =  find_eigenvalue(m, n, im*c)
-    dr = compute_dr2_mix(m, n, im*c, λ)
-    return spheroidal_rad_2(m, n, im*c, λ, dr, im*ξ)
+    λ = find_eigenvalue(m, n, im*c)
+    return radial2_selected(m, n, c, -1, λ, ξ)
 end
 
 function oblate_radial2(m, n, c, λ, ξ)
-    dr = compute_dr2_mix(m, n, im*c, λ)
-    return spheroidal_rad_2(m, n, im*c, λ, dr, im*ξ)
+    return radial2_selected(m, n, c, -1, λ, ξ)
 end
 
-function oblate_radial2(m, n, c, λ, dr, ξ)
-    return spheroidal_rad_2(m, n, im*c, λ, dr, im*ξ)
-end
 
 
 """

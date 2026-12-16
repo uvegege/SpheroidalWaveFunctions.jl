@@ -238,7 +238,7 @@ iteration on the continued fraction equation.
 - `c::Number`: spheroidal parameter
 - `tol::Float64`: convergence tolerance (default: 1e-12)
 - `max_iter::Int`: maximum number of iterations (default: 25)
-- `num_terms::Int`: number of terms in continued fraction (default: 100)
+- `num_terms::Int`: minimum continued fraction depth (default: 100)
 
 # Returns
 - Characteristic value λₘₙ(c)
@@ -251,7 +251,11 @@ iteration on the continued fraction equation.
 """
 function find_eigenvalue(m, n, c; tol = 1e-12, max_iter=25, num_terms=100)
     γ² = real(c^2)
-    λ_guess = cv_matrix(m, n, c)
+    # Include the entire parity block on both sides of the matching index.
+    p = div(n - m, 2) + 1
+    N = 9 + p + round(Int, abs(c))
+    num_terms = max(num_terms, p - 1, N - p)
+    λ_guess = cv_matrix(m, n, c, N)
     λ_current = find_eigenvalue_guess(m, n, c, λ_guess; tol = tol, max_iter = max_iter, num_terms = num_terms)
     return λ_current
 end
@@ -283,10 +287,12 @@ function find_eigenvalue_guess(m, n, c, λ_guess; tol = 1e-12, max_iter=25, num_
         dU1dλ = Nᵣᵐ1_prime(m, n, c, λ_current, num_terms)
         dU2dλ = Nᵣᵐ2_prime(m, n, c, λ_current, num_terms)
         dUdλ = dU1dλ - dU2dλ
-        if abs(dUdλ) < eps(λ_current) 
+        if !isfinite(dUdλ) || iszero(dUdλ)
              break
         end
         λ_new = λ_current - U_val / dUdλ
+        isfinite(λ_new) || break
+        λ_new == λ_current && break
         λ_current = λ_new
     end
     return λ_current
@@ -302,85 +308,24 @@ Compute a sequence of characteristic values for modes m through n.
 - `n::Integer`: maximum mode number
 - `c::Number`: spheroidal parameter
 - `max_iter::Int`: maximum iterations per eigenvalue (default: 20)
-- `num_terms::Int`: number of terms in continued fraction (default: 30)
+- `num_terms::Int`: minimum continued fraction depth (default: 30)
 
 # Returns
 - Vector of characteristic values [λₘₘ, λₘ₊₁,ₘ, ..., λₙₘ]
 """
 function find_eigenvalue_seq(m, n, c; max_iter=20, num_terms=30)
-    γ² = real(c^2)
-    λn1 = cv_matrix_seq(m, n, c)
-    λn2 = cv_matrix_seq(m, n - 1, c)
-    λn = sort!(vcat(λn1, λn2))
-    λ_seq = [find_eigenvalue_guess(m, n, c, λi; max_iter=max_iter, num_terms=num_terms) for (n, λi) in zip((m:m+n), λn)]
+    0 <= m <= n || throw(ArgumentError("Require 0 ≤ m ≤ n"))
+    λ_seq = zeros(n - m + 1)
+    for k in n:-1:max(m, n - 1)
+        p = div(k - m, 2) + 1
+        N = 9 + p + round(Int, abs(c))
+        guesses = cv_matrix_seq(m, k, c, N)
+        r0 = iseven(k - m) ? 0 : 1
+        for (i, λi) in enumerate(guesses)
+            r = r0 + 2 * (i - 1)
+            depth = max(num_terms, i - 1, N - i)
+            λ_seq[r + 1] = find_eigenvalue_guess(m, m + r, c, λi; max_iter=max_iter, num_terms=depth)
+        end
+    end
     return λ_seq
-end
-
-
-"""
-    ps_λ(m, n, c)
-
-Compute the characteristic value using power series expansion for small c.
-
-Uses the asymptotic expansion λₘₙ(c) ≈ n(n+1) + ℓ₂c² + ℓ₄c⁴ + ℓ₆c⁶ for small values
-of the spheroidal parameter c.
-
-# Arguments
-- `m::Integer`: azimuthal order
-- `n::Integer`: mode number
-- `c::Number`: spheroidal parameter (should be small)
-
-# Returns
-- Approximate characteristic value λₘₙ(c)
-
-# Reference
-Page 754, Abramowitz and Stegun, "Handbook of Mathematical Functions"
-"""
-function ps_λ(m, n, c)
-    ℓ₀ = n * (n + 1)
-    ℓ₂ = 1 / 2 * (-1 - ((2 * m - 1) * (2 * m + 1)) / ((2 * n - 1) * (2 * n + 3)))
-
-    num_4a = (n - m - 1) * (n - m) * (n + m - 1) * (n + m)
-    den_4a = (2 * n - 3) * (2 * n - 1)^3 * (2 * n + 1)
-    num_4b = (n - m + 1) * (n - m + 2) * (n + m + 1) * (n + m + 2)
-    den_4b = (2 * n + 1) * (2 * n + 3)^3 * (2 * n + 5)
-    ℓ₄ = 1 / 2 * (num_4a / den_4a - num_4b / den_4b)
-
-    num_6a = num_4b
-    den_6a = (2 * n - 1) * (2 * n + 1) * (2 * n + 3)^5 * (2 * n + 5) * (2 * n + 7)
-
-    num_6b = (n - m - 1) * (n - m) * (n + m - 1) * (n + m)
-    den_6b = (2 * n - 5) * (2 * n - 3) * (2 * n - 1)^5 * (2 * n + 1) * (2 * n + 3)
-
-    ℓ₆ = (4 * m^2 - 1) * (num_6a / den_6a - num_6b / den_6b)
-
-    v = ℓ₀ * real(c^(2 * 0)) + ℓ₂ * real(c^(2 * 1)) + ℓ₄ * real(c^(2 * 2)) + ℓ₆ * real(c^(2 * 3))
-    return v
-end
-
-
-"""
-    asymp_λ_pro(m, n, c)
-
-Compute the characteristic value using asymptotic expansion for large c (oblate case).
-
-Uses the asymptotic expansion for large values of the spheroidal parameter c in the
-prolate case.
-
-# Arguments
-- `m::Integer`: azimuthal order
-- `n::Integer`: mode number
-- `c::Number`: spheroidal parameter (should be large)
-
-# Returns
-- Approximate characteristic value λₘₙ(c) for large c
-
-# Reference
-Page 754, Abramowitz and Stegun, "Handbook of Mathematical Functions"
-"""
-function asymp_λ_pro(m, n, c)                                                                                         
-    q = 2*(n-m)+1                                                                                                                                                                              
-    v = c * q + m^2 - 1/8 * (q^2 + 5) - q/(64*c) * (q^2 + 11 - 32^2) - 1/(1024*c^2) * (5*(q^4 + 26*q^2+21) - 384*m^2 * (q^2 + 1)) 
-    #v -= 1/c^3 * ( (1/128^2*(33*q^5 + 1594*q^3 + 5621*q) - m^2/128 * (37*q^3 + 167*q) + m^4/8 * q)) -1/c^5 * (1/1024^2 * (527*q^7 + 61529*q^5 + 1043961*q^3 + 2241599*q) - m^2 / (32*1024) * (5379*q^5 + 127550*q^3 + 298951*q) + m^4 / 512 * (355*q^3 + 1505*q) - m^6*q)
-    return v                                                                                                      
 end

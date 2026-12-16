@@ -8,8 +8,12 @@ module SpheroidalWaveFunctions
     include("./coefficients.jl")
     include("./angular_functions.jl")
     include("./radial_functions.jl")
-    include("./special_radial.jl")
+    include("./radial_second.jl")
     include("./definitions.jl")
+    include("./plan.jl")
+
+    export SpheroidalPlan, prolate_plan, oblate_plan
+    export angular_leg, angular_ps, radial1, radial2, evaluate!
 
     export prolate_angular_leg, prolate_angular_ps
     export oblate_angular_leg, oblate_angular_ps
