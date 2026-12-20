@@ -1,4 +1,3 @@
-
 """
     build_tridiagonal(m, n, c, N)
 
@@ -250,7 +249,7 @@ iteration on the continued fraction equation.
 ```
 """
 function find_eigenvalue(m, n, c; tol = 1e-12, max_iter=25, num_terms=100)
-    γ² = real(c^2)
+    c = first(promote(c, 0.0))
     # Include the entire parity block on both sides of the matching index.
     p = div(n - m, 2) + 1
     N = 9 + p + round(Int, abs(c))
@@ -315,6 +314,7 @@ Compute a sequence of characteristic values for modes m through n.
 """
 function find_eigenvalue_seq(m, n, c; max_iter=20, num_terms=30)
     0 <= m <= n || throw(ArgumentError("Require 0 ≤ m ≤ n"))
+    c = first(promote(c, 0.0))
     λ_seq = zeros(n - m + 1)
     for k in n:-1:max(m, n - 1)
         p = div(k - m, 2) + 1

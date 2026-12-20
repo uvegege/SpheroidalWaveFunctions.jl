@@ -50,7 +50,7 @@ function Fmn(m, n, dr)
 end
 
 # For small positive z, propagate z^l/(2l+1)!! separately from
-# the power series. Differentiate term by term, including l=0.
+# the power series. Differentiate term by term
 function regular_pair(l, z, leading)
     if z > 0.5
         return sphericalbesselj(l,z), sphericalbesselj_derivative(l,z)
@@ -87,6 +87,7 @@ of spherical Bessel functions jₙ.
 - `dR`: derivative dRₘₙ⁽¹⁾/dξ
 """
 function spheroidal_rad_1(m, n, c, dr, ξ)
+    c, ξ, _ = promote(c, ξ, 0.0)
     if !isreal(c) && iszero(ξ)
         return oblate_radial1_origin_data(m, n, abs(c), dr)
     end
@@ -94,7 +95,7 @@ function spheroidal_rad_1(m, n, c, dr, ξ)
     #dr = compute_dr2_mix(m, n, c, λ)
     Fmn_val = Fmn(m, n, dr)
     factor = 1/Fmn_val * (1 - 1/real(ξ^2))^(m/2)
-    dfactor = m * sign(real(ξ^2)) * (1 - 1/real(ξ^2)) ^((m-2)/2) * abs(ξ)^(-3)  / Fmn_val
+    dfactor = iszero(m) ? 0.0 : m * sign(real(ξ^2)) * (1 - 1/real(ξ^2)) ^((m-2)/2) * abs(ξ)^(-3)  / Fmn_val
     init = iseven(n-m) ? 0 : 1
     nmax = length(dr)
 
@@ -108,7 +109,7 @@ function spheroidal_rad_1(m, n, c, dr, ξ)
     leading = one(z)
     if z <= 0.5
         for l in 1:m+r
-            leading *= z/(2l+1)
+            leading *= z/(2*l+1)
         end
     end
     j, dj = regular_pair(m+r,z,leading)
@@ -120,9 +121,9 @@ function spheroidal_rad_1(m, n, c, dr, ξ)
         v = (-1)^((r - (n-m))/2) * dr[i] * fact
         if z <= 0.5
             l = m+r
-            leading *= z*z/((2l-1)*(2l+1))
+            leading *= z*z/((2*l-1)*(2*l+1))
         end
-        j, dj = regular_pair(m+r,z,leading)
+        j, dj = regular_pair(m+r, z, leading)
         S += v*j
         dS += v*dj*abs(c)
     end

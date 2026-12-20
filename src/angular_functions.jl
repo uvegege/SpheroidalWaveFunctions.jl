@@ -1,3 +1,60 @@
+# First turning point of (λ + c²η²)(1-η²) = m².
+function equatorial_limit(m, c, λ)
+    q = c*c
+    d = m*m-λ
+    d > 0 && q > λ || return 0.0
+    D = (q-λ)^2-4*q*d
+    D > 0 || return 0.0
+    return sqrt(2*d /(q - λ + sqrt(D)))
+end
+
+function legendre_value(m, n, dr, x)
+    v = mod(n-m, 2)
+    a = b = 0.0
+    for r in 2*(length(dr)-1)+v:-1:0
+        l = m+r
+        d = iseven(r-v) ? dr[div(r-v,2)+1] : 0.
+        a, b = d + (2*l + 1)*x*a/(r + 1) - (2*m + r + 1)*b/(r + 2), a
+    end
+    for i in 1:m
+        a *= 2*i-1
+    end
+    return (1-x*x)^(m/2)*a
+end
+
+# Expand S/(1-η²)^(m/2) 
+function maclaurin_pair(m, n, γ², λ, η, terms=nothing)
+    abs(η) < 1 || throw(DomainError(η, "The central series requires |η| < 1"))
+    even = iseven(n - m)
+    scale = ldexp(compute_normalization_constant(m, n, even),-m)
+    η = Float64(η)
+    t = η^2
+    prev, a = 0.0, scale
+    v, d = a, 0.0
+    isnothing(terms) || push!(empty!(terms),a)
+    # γ² = c² for prolate and -c² for oblate. Each term includes η^(2i).
+    for i in 1:max(512,ceil(Int,4sqrt(abs(γ²))))
+        k = 2*(i-1) + !even
+        b = (((k + m) * (k + m + 1) - λ) * a + γ² * t * prev)*t/((k+1)*(k+2))
+        isnothing(terms) || push!(terms,b)
+        v += b
+        d += 2*i*b
+        if 2*i*(abs(b)+abs(a)) <= eps(Float64)*max(abs(v),abs(d))
+            return angular_pair(v,d,m,even,η)
+        end
+        prev,a = a,b
+    end
+    error("Equatorial angular series did not converge")
+end
+
+function angular_pair(v, d, m, even, η)
+    η = Float64(η)
+    t = η^2
+    f = (1-t)^(m/2)
+    d -= m*t*v/(1-t)
+    return even ? (f*v, iszero(η) ? 0.0 : f*d/η) : (η*f*v, f*(d+v))
+end
+
 """
     spheroidal_ang_1(m, n, dr, x)
 
@@ -65,31 +122,19 @@ Evaluates the spheroidal function as:
 - `dS`: derivative dSₘₙ/dx
 """
 function spheroidal_ang_2(m, n, c2k, x)
-    #λ =  find_eigenvalue(m, n, c)
-    #dr = compute_dr2_mix(m, n, c, λ)
-    #c2k = compute_c2k(m, n, c, λ, dr)
-    S = 0.0
-    dS = 0.0
-    for r in eachindex(c2k)
-        k = r-1
-        coef = c2k[r]
-        S += coef* (1-x^2)^(k)
-        k > 0 && (dS += coef * (-2*k*x) * (1-x^2)^(k-1))
+    # Horner evaluation of the polynomial and its derivative in t.
+    x = Float64(x)
+    t = (1 - x) * (1 + x)
+    S, dS = c2k[end], 0.0
+    for i in length(c2k)-1:-1:1
+        dS = muladd(t, dS, S)
+        S = muladd(t, S, c2k[i])
     end
-    if m == 0
-        return iseven(n-m) ? (S, dS) : (x*S, S + x*dS)
+    dS *= -2*x
+    if isodd(n - m)
+        S, dS = x*S, S + x*dS
     end
-    if iseven(n-m)
-        dfactor = -m*x*(1-x^2)^(m/2-1)
-        factor = (1-x^2)^(m/2)
-        dS = (-1)^m * (factor * dS + dfactor * S)
-        S = (-1)^m * factor * S
-    else
-        dfactor = (1-x^2)^(m/2 - 1) * (1 - (m+1) * x^2)
-        factor = x*(1-x^2)^(m/2)
-        dS = (-1)^m * (factor * dS + dfactor * S)
-        S =  (-1)^m * factor * S
-    end
-    s = iseven(m) ? 1 : -1
-    return s*S, s*dS
+    m == 0 && return S, dS
+    factor = t^(m/2)
+    return factor*S, factor*dS - m*x*t^(m/2 - 1)*S
 end

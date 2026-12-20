@@ -8,7 +8,6 @@ A Julia implementation for computing angular and radial spheroidal wave function
 
 This package was created to support the development of [AnalyticEMModes.jl](https://github.com/uvegege/AnalyticEMModes.jl), where spheroidal wave functions are needed for electromagnetic mode calculations. Since no native Julia implementation was available at the time (or at least none could be found after searching through various channels), this package provides the necessary functionality based on standard references and established numerical methods.
 
-The goal is not to provide cutting-edge or highly optimized methods, but simply to offer the minimum set of functionalities needed for practical use in Julia.
 
 ## Features
 
@@ -47,7 +46,25 @@ S_obl, dS_obl = oblate_angular_ps(m, n, c, x)
 λ_obl = oblate_cv(m, n, c)
 ```
 
-## Acknowledgments
+## Explicit angular expansions
 
-Some implementation details (such as matrix sizes and initial values) were informed by examining SciPy's routines and Zhang & Jin's Fortran code.
+| Plan evaluator | Expansion | Use |
+|---|---|---|
+| `angular_leg` | Associated Legendre polynomials | General use. Cancellation can be severe near the oblate equator. |
+| `angular_ps` | Powers of 1−η² | Near the endpoints. High degrees may lead to cancellation. |
+| `angular_ps_center` | Powers of η², with an extra η for odd parity | Near the equator, especially for oblate functions. Requires abs(η) < 1. |
 
+The oblate normalization of the Legendre coefficients may itself use the 
+central series for matching. Away from the equator cancellation may dominate, 
+particularly for large prolate c.
+
+```julia
+p = oblate_plan(0, 8, 48.0)
+S, dS = angular_ps_center(p, 0, 0.1)
+xs = [-0.1, 0.0, 0.1]
+V = zeros(length(xs), 9)
+D = similar(V)
+evaluate!(V, D, angular_ps_center, p, xs)
+S, dS = oblate_angular_ps_center(0, 0, 48.0, 0.1)
+S, dS = prolate_angular_ps_center(0, 0, 2.0, 0.1)
+```

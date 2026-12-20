@@ -19,12 +19,13 @@ Uses upward recurrence relations from DLMF for numerical stability.
 - DLMF 14.10.1: Initial value Pₘᵐ(x) = (-1)ᵐ (2m-1)!! (1-x²)^(m/2)
 - DLMF 14.10.2: Pₘ₊₁ᵐ(x) = x(2m+1)Pₘᵐ(x)
 - DLMF 14.10.3: Upward recurrence for n ≥ m+1
-- DLMF 14.10.5: Derivative formula
+- Differentiate the degree recurrence to obtain the derivatives.
 
 # Note
 For large m, numerical overflow may occur. Consider using a specialized library.
 """
 function assoc_legendre_Pm(m, N, x)
+    x = Float64(x)
     #@assert N >= m "Need N ≥ m."
 
     P = zeros(Float64, N - m + 1)
@@ -49,54 +50,19 @@ function assoc_legendre_Pm(m, N, x)
         return P, dP
     end
 
-    # -------------------------
-    # Step 1: P_m^m(x)
-    # DLMF 14.10.1
-    # P_m^m(x) = (-1)^m (2m-1)!! (1 - x^2)^(m/2)
-    # -------------------------
-    if m == 0
-        P[1] = 1.0
-    else # Not safe for big m.
-        # Double factorial (2m - 1)!! 
-        df = prod(1:2:(2*m - 1); init = (1 - x^2)^(m/2)) 
-        P[1] = (-1)^m * df #* (1 - x^2)^(m/2)
-    end
+    # P_m^m and its derivative
+    t = (1 - x) * (1 + x)
+    df = prod(1:2:(2*m - 1); init = t^(m/2))
+    P[1] = (-1)^m * df
+    dP[1] = -m * x * P[1] / t
 
-    # Only P_m^m was requested
-    if N == m
-        # Derivative (using DLMF 14.10.5)
-        dP[1] = (m * x * P[1]) / (x^2 - 1)
-        return P, dP
-    end
-
-    # -------------------------
-    # Step 2: P_{m+1}^m(x)
-    # DLMF 14.10.2
-    # -------------------------
-    P[2] = x * (2m + 1) * P[1]
-
-    # -------------------------
-    # Step 3: upward recurrence for n ≥ m+1
-    # DLMF 14.10.3
-    # P_{n+1}^m = ((2n+1)x P_n^m - (n+m)P_{n-1}^m) / (n-m+1)
-    # -------------------------
-    for n = m+1:N-1
+    # Differentiate the recurrence directly to avoid cancellation near |x| = 1.
+    Pprev = dPprev = 0.0
+    for n = m:N-1
         i = n - m + 1
-        P[i+1] = ((2n + 1) * x * P[i] - (n + m) * P[i-1]) / (n - m + 1)
-    end
-
-    # -------------------------
-    # Step 4: Derivatives
-    # DLMF 14.10.5
-    # -------------------------
-    for n = m:N
-        i = n - m + 1
-        if n == m
-            # Here P_{m-1}^m = 0
-            dP[i] = (n * x * P[i]) / (x^2 - 1)
-        else
-            dP[i] = (n * x * P[i] - (n + m) * P[i-1]) / (x^2 - 1)
-        end
+        P[i+1] = ((2n + 1) * x * P[i] - (n + m) * Pprev) / i
+        dP[i+1] = ((2n + 1) * (P[i] + x * dP[i]) - (n + m) * dPprev) / i
+        Pprev, dPprev = P[i], dP[i]
     end
 
     return P, dP
@@ -161,7 +127,7 @@ function expr_3(m, n)
     for i in 1:div(n-m, 2)
         a /= i
     end
-    a /= 2^(n-m)
+    a = ldexp(a, m-n)
     return a
 end
 

@@ -22,7 +22,7 @@ at an optimal point to maintain numerical stability, then trims negligible tail 
 """
 function compute_dr2_mix(m, n, c, λ, max_terms = 60 + div(n - m, 2) + round(Int, abs(c)))
 
-    γ² = real(c^2)
+    γ² = real(first(promote(c, 0.0))^2)
     is_even = iseven(n - m)
     dr = zeros(max_terms)
     r_values = is_even ? (0:2:2*(max_terms-1)) : (1:2:2*max_terms-1)
@@ -35,78 +35,62 @@ function compute_dr2_mix(m, n, c, λ, max_terms = 60 + div(n - m, 2) + round(Int
         return dr[1:div(n - m, 2) + 1]
     end
 
-    point = div((n-m+2), 2) - (floor(Int, log10(max(abs(c), 1e-5))) + 1)
-    #point = div((n-m), 2) - (floor(Int, log10(abs(c))) + 1)
-
-    point = min(point, div(n - m, 2) + 1)
-    if point <= 1
-        point = 1
-    end
-    
-    start_idx = is_even ? length(r_values) : length(r_values) - 1
-    dr[start_idx] = 1.0
-    N = 1.0
-    # Compute coefficients downwards using continued fraction
-    for i in start_idx-1:-1:max(point, 1)
-        r = r_values[i+1]  # Current r
-        r_prev = r_values[i]  # r-2
-        if i == start_idx-1
-            N = 1.0
-        else
-            β_m = βᵐ(m, r, γ²)
-            γ_m = γᵐ(m, r, γ²)
-            N = β_m / (γ_m - λ - N)
-        end
-        α_val = αᵣ(m, r_prev, γ²) 
-        dr[i] = -(α_val / N) * dr[i+1] # Compute d_{r-2} from d_r
-        if abs(dr[i]) > 1e100
-            for k in i:start_idx
-                dr[k] *= 1e-100
-            end
-        elseif 0 < abs(dr[i]) < 1e-100
-            for k in i:start_idx
-                dr[k] *= 1e100
-            end
-        end
-        if !isfinite(dr[i])
-            point = i + 1
+    # March from the recessive tail to the first local maximum in the
+    # orthonormal Legendre basis. The squared norm ratio is αᵣ₋₂ / γᵣ.
+    point = 1
+    dr[end] = 1.0
+    α = 0.0
+    for i in max_terms:-1:2
+        r = r_values[i]
+        γ = γᵣ(m, r, γ²)
+        next = i == max_terms ? 0.0 : dr[i+1]
+        previous = -((βᵣ(m, r, γ²) - λ)*dr[i] + α*next)/γ
+        α = αᵣ(m, r-2, γ²)
+        if abs(γ)*previous^2 <= abs(α)*dr[i]^2
+            point = i
             break
         end
+        dr[i-1] = previous
+        if abs(previous) > 1e100
+            for k in i-1:max_terms
+                dr[k] *= 1e-100
+            end
+        end
     end
 
-    # Compute coefficients with forward marching
+    # Match the forward solution to the stored tail without dividing
+    # by any intermediate coefficient (it may be close to zero).
     if point > 1
+        tail = dr[point]
         dr[1] = 1.0
-        f = 1.0
-        r = r_values[1]
-        value = -((βᵣ(m, r, γ²) - λ) * dr[1])/αᵣ(m, r, γ²)
-        f = value
-        if point > 2
-            r = r_values[1]
-            dr[2] = value
-            f = dr[2]
-            for i in 2:point-1
-                r = r_values[i]
-                value = -((βᵣ(m, r, γ²) - λ) * dr[i] + γᵣ(m, r, γ²)*dr[i-1])/αᵣ(m, r, γ²)
-                f = value
-                if i != point-1
-                    dr[i+1] = value
+        for i in 1:point-1
+            r = r_values[i]
+            previous = i == 1 ? 0.0 : dr[i-1]
+            dr[i+1] = -((βᵣ(m, r, γ²) - λ)*dr[i] + γᵣ(m, r, γ²)*previous)/αᵣ(m, r, γ²)
+            if abs(dr[i+1]) > 1e100
+                for k in 1:i+1
+                    dr[k] *= 1e-100
                 end
             end
         end
-
-        # Normalize the values
-        C = dr[point] / f
+        scale = tail / dr[point]
         for i in 1:point-1
-            dr[i] *= C
+            dr[i] *= scale
         end
+        dr[point] = tail
     end
 
-    x = compute_normalization_sum(dr, r_values, m, is_even)
-    s = compute_normalization_constant(m, n, is_even) / x
-
-    dr .*= s
-    
+    # In the oblate equatorial barrier the Legendre sum at zero can
+    # lose all significant digits. Match before the first oscillation.
+    η = γ² < 0 ? equatorial_limit(m, abs(c), λ) : 0.0
+    if η > 0
+        target = first(maclaurin_pair(m, n, γ², λ, η))
+        value = legendre_value(m, n, dr, η)
+        dr .*= target/value
+    else
+        x = compute_normalization_sum(dr, r_values, m, is_even)
+        dr .*= compute_normalization_constant(m, n, is_even)/x
+    end
     return trim_dr_tail(dr, m, n)
 end
 
@@ -173,103 +157,60 @@ function compute_normalization_constant(m, n, is_even)
     end
 end
 
-
-"""
-    pochhammer(a, k)
-
-Compute the Pochhammer symbol (rising factorial) (a)ₖ = a(a+1)(a+2)⋯(a+k-1).
-
-# Arguments
-- `a::Number`: base value
-- `k::Integer`: number of terms
-
-# Returns
-- Pochhammer symbol (a)ₖ
-"""
-function pochhammer(a, k)
-    result = 1.0
-    for i in 0:k-1
-        result *= (a + i)
-    end
-    return result
-end
-
 """
     compute_c2k(m, n, dr)
 
-Compute the power series expansion coefficients c₂ₖ from the Legendre expansion coefficients dᵣ.
-
-Transforms the expansion coefficients from the Legendre function basis to the power series
-basis (1-x²)ᵏ, which is useful for certain computational approaches.
-
-# Arguments
-- `m::Integer`: azimuthal order
-- `n::Integer`: mode number
-- `dr::Vector`: Legendre expansion coefficients
-
-# Returns
-- Vector of power series coefficients c₂ₖ
-
-# Notes
-The recurrence relations used are:
-- (2m+r)!/r! → (2m+r+1)(2m+r+2)/((r+1)(r+2))
-- (-r/2)ₖ → (-r/2 + 1) / (-r/2 + k - 1)
-- (m+r/2+0.5)ₖ → (m + r/2 + 0.5 + k)/(m + r/2 + 0.5)
+Expand each Legendre polynomial in powers of 1-x². Accumulate the
+normalized terms directly, without forming separate Pochhammer products.
 """
 function compute_c2k(m, n, dr)
-
-    N = length(dr)
-    c2k = zeros(N)
-    is_even = iseven(n - m)
-    kfact = N < 80 ? 1.0 : 1e-200 # used on scipy, i had problems when length(dr) is big
-    for i in 1:m # 1/((m+k)!/k!)
-        kfact *= i 
+    parity = mod(n-m,2)
+    c2k = zeros(length(dr))
+    weight = 1.0
+    for i in 1:m
+        weight *= 2*i-1
     end
-    for k in 0:N-1
-        sum_val = 0.0
-        if is_even
-            r = 2*k
-            fact = 1.0
-            for i in r+1:r+2*m # (2m+r)!/r! -> (r+1)*(r+2)*...*(r+2m)
-                fact *= i 
-            end
-            pk = pochhammer(-r/2, k) # Initialize  (-r/2)ₖ 
-            pmk = pochhammer(m+r/2+1/2, k) # Initialize (m+r/2+1/2, k)ₖ 
-            sum_val += dr[k+1] * fact * pk * pmk
-            current_term = 0.0
-            for k2 in k+1:N-1
-                r = 2*(k2-1) # sum over r = 2k, 2k+2, 2k+4, ...
-                fact *= ((2*m+r+1)*(2*m+r+2)) / ((r+1)*(r+2))
-                pk *= (-r/2 - 1) / (-r/2 + k - 1) # (-r/2 + 1) ?
-                pmk *= (m + r/2 + 0.5 + k)/(m + r/2 + 0.5)
-                term = dr[k2+1] * fact * pk * pmk
-                sum_val += term
-                abs(current_term - sum_val) < abs(sum_val) * 1e-14 && break
-                current_term = sum_val
-            end
-        else
-            r = 2*k+1
-            fact = 1.0
-            for i in r+1:r+2*m # (2m+r)!/r! -> (r+1)*(r+2)*...*(r+2m)
-                fact *= i 
-            end
-            pk = pochhammer(-(r-1)/2, k) # Initialize  (-(r-1)/2)ₖ
-            pmk = pochhammer(m+r/2+1, k) # Initialize -(m+r/2+1/2, k)ₖ
-            current_term = 0.0
-            sum_val += dr[k+1] * fact * pk * pmk
-            for k2 in k+1:N-1
-                r = 2*(k2-1)+1 # sum over r = 2k+1, 2k+3, 2k+5, ...
-                fact *= (2*m+r+1)*(2*m+r+2)/((r+1)*(r+2))
-                pk *= (-r/2 - 1/2) / (-r/2 - 0.5 + k)
-                pmk *= (m + r/2 + 1 + k)/(m + r/2 + 1)
-                term = dr[k2+1] * fact * pk * pmk
-                sum_val += term
-                abs(current_term - sum_val) < abs(sum_val) * 1e-14 && break
-                current_term = sum_val
-            end
+    parity == 1 && (weight *= 2*m+1)
+    for j in 0:length(dr)-1
+        r = 2*j+parity
+        term = dr[j+1]*weight
+        c2k[1] += term
+        for k in 1:j
+            term *= (k-1-j)*(m+j+parity+k-0.5)/(k*(m+k))
+            c2k[k+1] += term
         end
-        c2k[k+1] = sum_val / (2^m) / kfact
-        kfact *= (m + k + 1) * (k + 1)
+        weight *= (2*m+r+1)*(2*m+r+2)/((r+1)*(r+2))
     end
     return c2k
+end
+
+# Expand S = t^(m/2) x^v Σ c₂ₖ t^k about the pole, t = 1 - x².
+# The angular equation determines all coefficients up to a common scale.
+function compute_c2k(m, n, c, λ, dr)
+    q = real(first(promote(c, 0.0))^2)
+    v = mod(n - m, 2)
+    c2k = similar(dr)
+    c2k[1] = 1.0
+    prev = 0.0
+    for i in 1:length(dr)-1
+        l = m + v + 2*(i - 1)
+        c2k[i+1] = ((l*(l+1) + q - λ)*c2k[i] - q*prev) / (4*i*(m+i))
+        prev = c2k[i]
+    end
+
+    # In the prolate polar barrier the endpoint sum can lose all digits.
+    # Match the regular solution at the turning point (λ - q + qt)t = m².
+    b = λ - q
+    if q > 0 && (m > 0 || b < 0)
+        h = hypot(b, 2*m*abs(c))
+        t = b < 0 ? (h - b)/(2*q) : 2*m^2/(b + h)
+        x = sqrt(1 - t)
+        scale = legendre_value(m, n, dr, x) / first(spheroidal_ang_2(m, n, c2k, x))
+    else
+        scale = Fmn(m, n, dr)
+        for k in 1:m
+            scale /= 2*k
+        end
+    end
+    return c2k .*= scale
 end

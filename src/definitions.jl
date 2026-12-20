@@ -93,13 +93,13 @@ S, dS = prolate_angular_ps(1, 2, 0.5, 0.3)
 function prolate_angular_ps(m, n, c, x)
     λ =  find_eigenvalue(m, n, c)
     dr = compute_dr2_mix(m, n, c, λ)
-    c2k = compute_c2k(m, n, dr)
+    c2k = compute_c2k(m, n, c, λ, dr)
     return spheroidal_ang_2(m, n, c2k, x)
 end
 
 function prolate_angular_ps(m, n, c, λ, x)
     dr = compute_dr2_mix(m, n, c, λ)
-    c2k = compute_c2k(m, n, dr)
+    c2k = compute_c2k(m, n, c, λ, dr)
     return spheroidal_ang_2(m, n, c2k, x)
 end
 
@@ -135,6 +135,30 @@ oblate_angular_ps(m, n, c, x) = prolate_angular_ps(m, n, im*c, x)
 oblate_angular_ps(m, n, c, λ, x) = prolate_angular_ps(m, n, im*c, λ, x)
 oblate_angular_ps(m, n, c, λ, c2k, x) = prolate_angular_ps(m, n, im*c, λ, c2k, x)
 
+
+"""
+    prolate_angular_ps_center(m, n, c, η)
+    prolate_angular_ps_center(m, n, c, λ, η)
+
+Evaluate the prolate angular function and its derivative by the power series
+about η = 0, for |η| < 1. Only the characteristic value is required.
+Use near the equator. Cancellation can be severe for high degrees or large c.
+"""
+prolate_angular_ps_center(m, n, c, η) = prolate_angular_ps_center(m, n, c, prolate_cv(m,n,c), η)
+
+prolate_angular_ps_center(m, n, c, λ, η) = maclaurin_pair(m,n,Float64(c)^2,λ,η)
+
+"""
+    oblate_angular_ps_center(m, n, c, η)
+    oblate_angular_ps_center(m, n, c, λ, η)
+
+Evaluate the oblate angular function and its derivative by the power series
+about η = 0, for |η| < 1. Particularly useful when the Legendre expansion
+loses precision near the equator. Convergence slows near the endpoints.
+"""
+oblate_angular_ps_center(m, n, c, η) = oblate_angular_ps_center(m, n, c, oblate_cv(m,n,c), η)
+
+oblate_angular_ps_center(m, n, c, λ, η) = maclaurin_pair(m,n,-Float64(c)^2,λ,η)
 
 """
     prolate_radial1(m, n, c, ξ)
